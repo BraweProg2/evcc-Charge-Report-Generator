@@ -109,7 +109,7 @@ The file is plain UTF-8 JSON and can be edited or deleted at any time.
 
 ## 5. The PDF report
 
-Layout follows the MeruX report template (without the digital signature and QR verification):
+Layout follows a report template:
 
 1. **Header** – "Ladebericht", `<Month Year> – Auswertung der Ladedaten (evcc)`, report date (top right, the day the PDF is generated).
 2. **Fahrer** – driver name, billing month.
