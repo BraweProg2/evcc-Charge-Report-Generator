@@ -1,195 +1,340 @@
-# evcc Charge Report Generator (`evcc-ladebericht-11.py`)
+# evcc Charge Report
 
-Version 1.1 · 20 December 2026
+Two implementations of the same tool:
 
-A small desktop utility that reads an **evcc** charge-session export (`.xlsx`, `.csv` or `.json`), lets you pick the billing month, driver, charge point, identifier, vehicle and electricity price, and writes a one- or multi-page **A4 PDF** report with the charge sessions, costs and the four headline figures:
+| File | Runs on |
+|---|---|
+| `evcc-ladebericht-11.py` | Python 3 / tkinter, desktop (Windows, macOS, Linux) |
+| `evcc-ladebericht.html` | Single file web application, any browser including Android |
 
-- Number of charge sessions
-- Total energy (kWh)
-- Total charging time (hh:mm:ss)
-- Total costs (€)
+Both read an evcc charging-session export (xlsx, csv or json) and produce the same A4 PDF statement.
 
-The tool is a **single Python file** and uses **only the Python standard library** – no `pip install` is required. The GUI is built with `tkinter`, the PDF is produced by a built-in minimal PDF writer.
+Each program is self-contained: the Python version needs only the standard library (tkinter included), the HTML version needs only a browser. Neither uses third-party packages, a server or an internet connection. All data is processed locally; nothing is uploaded.
+
+**Filenames used throughout this document**
+
+- `evcc-ladebericht-11.py` - the Python program
+- `evcc-ladebericht.html` - the HTML program
+- `evcc_ladebericht_daten.json` - the data file (see [Data storage](#6-data-storage))
+
+---
+
+## Contents
+
+1. [Requirements and how to start](#1-requirements-and-how-to-start)
+2. [Quick start](#2-quick-start-both-versions)
+3. [Input formats](#3-input-formats-both-versions)
+4. [Form fields](#4-form-fields-both-versions)
+5. [Buttons](#5-buttons)
+6. [Data storage](#6-data-storage)
+7. [The PDF report](#7-the-pdf-report-identical-in-both-versions)
+8. [PDF protection and integrity](#8-pdf-protection-and-integrity-both-versions)
+9. [Notes for Android](#9-notes-for-android)
+10. [Differences at a glance](#10-differences-at-a-glance)
+11. [Known limitations](#11-known-limitations-both-versions)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Version history](#13-version-history)
 
 ---
 
 ## 1. Requirements and how to start
 
-| Item | Detail |
-|------|--------|
-| Python | 3.9 or newer, with `tkinter` included (default in the python.org Windows installer) |
-| Operating system | Windows 11 (tested target); also runs on Linux and macOS with minor restrictions, see §8 |
-| Third-party packages | none |
-| Start | `python evcc-ladebericht-11.py` or double-click the file |
+### 1.1 Python version (`evcc-ladebericht-11.py`)
 
-On start a file dialog appears asking for the evcc export file. All three formats are accepted; the format is detected from the file extension.
+Python 3.9 or newer, with tkinter (included in the python.org installers for Windows and macOS; on Linux install `python3-tk`).
 
----
+```bash
+python evcc-ladebericht-11.py
+# or
+py evcc-ladebericht-11.py
+```
 
-## 2. Supported input files
+On Windows a console window opens while the program runs. To avoid it, rename the file to `.pyw` (Windows then starts it with `pythonw.exe`), or use a launcher:
 
-| Format | Notes |
-|--------|-------|
-| `.xlsx` | Read directly from the ZIP/XML structure (first worksheet only). Shared strings, inline strings and Excel date-formatted numeric cells are handled. |
-| `.csv` | Delimiter is detected automatically (`,` `;` or tab); UTF-8 with or without BOM. |
-| `.json` | evcc charge-sessions list with the fields `created`, `finished`, `loadpoint`, `identifier`, `vehicle`, `chargedEnergy`, `chargeDuration`. |
+```bat
+@echo off
+start "" pythonw "%~dp0evcc-ladebericht-11.py"
+```
 
-For `.xlsx`/`.csv` the first row must contain the column headers. Header names are matched case-insensitively and ignoring spaces/underscores and bracketed units:
+A `.vbs` launcher (`WScript.Shell.Run` with window style `0`) does the same without any flashing window.
 
-`Startzeit`, `Endzeit`, `Ladepunkt`, `Kennung`, `Fahrzeug`, `Energie`, `Ladedauer`.
+### 1.2 HTML version (`evcc-ladebericht.html`)
 
-Only `Startzeit` is mandatory; missing optional columns simply leave the corresponding fields empty.
+Any current Chrome, Edge or Firefox, on desktop or on Android.
 
-### How the charging time is calculated
+**Desktop** - double-click the file.
 
-The **duration comes from the export column `Ladedauer`** (`chargeDuration` in JSON), i.e. the effective charging time. Only if that column is empty does the program fall back to `Endzeit − Startzeit`.
+**Android** - Chrome can open local files, Firefox for Android cannot. Type the full address in Chrome's address bar, with all three slashes:
 
-The report prints **Start** from the export and **End = Start + effective duration** ("effective end"). The exported `Endzeit` is the time the vehicle was unplugged and may include a long period after charging stopped; it is therefore deliberately *not* used for the duration or the displayed end time. The PDF footnotes state this.
+```
+file:///storage/emulated/0/Documents/evcc-ladebericht.html
+```
 
----
+`file:///sdcard/Documents/evcc-ladebericht.html` is equivalent; the file may also be placed in `Download`. Typing only `file://...` makes Chrome treat the input as a search. Opening the file from the file manager with *Open with -> Chrome* also works on many devices but is less reliable.
 
-## 3. The program window
+> **Firefox for Android** is registered only for `http`/`https` and PDF, so it is not offered for `.html` files and does not render `file://` pages. Workaround: serve the folder locally (see [Notes for Android](#9-notes-for-android)).
 
-After loading a file the form is pre-filled from the data file (see §4) or, on first use, with the first values found in the export:
-
-| Field | Source / behaviour |
-|-------|--------------------|
-| **Abrechnungsmonat** (billing month) | Drop-down, built from the months present in the data (Column B / start time) |
-| **Name des Fahrers** (driver) | Free text; the driver name is not part of the evcc export and is typed once and remembered |
-| **Ladepunkt** (charge point) | Editable drop-down, values from Column C |
-| **Kennung** (identifier) | Editable drop-down, values from Column D |
-| **Fahrzeug** (vehicle) | Editable drop-down, values from Column E |
-| **Preis pro kWh (€)** | Free text, decimal comma or point (default `0,39`) |
-| **PDF schützen** (protect PDF) | Checkbox, see §6 |
-
-Buttons:
-
-- **PDF erstellen** – builds the report and asks where to save it.
-- **Auswahl speichern** – stores the current selection immediately (it is also stored automatically when generating a PDF and when closing the window).
-- **PDF prüfen …** – verifies a PDF against its stored SHA-256 checksum (§6).
-- **Andere Datei wählen …** – loads another export file; the data file is then read from/kept next to that new file.
-
-A status line shows how many sessions the file contains and how many match the current month/vehicle selection.
+Reading `.xlsx` in the browser uses `DecompressionStream` (Chrome/Edge 80+, Firefox 113+). CSV and JSON work even without it; if it is missing, the program says so instead of failing silently.
 
 ---
 
-## 4. The data file
+## 2. Quick start (both versions)
 
-Next to the imported export file the program keeps **`evcc_ladebericht_daten.json`**. It is created if it does not exist. Structure:
+1. Load the evcc export (`.xlsx`, `.csv` or `.json`).
+   - **Python:** a file dialog opens at start and on *Datei laden*.
+   - **HTML:** *Datei auswaehlen*.
+2. The form fills itself from the file: the billing month and the three drop-downs (charging point, identifier, vehicle) list the values present in the data. Enter the driver's name and the price per kWh.
+3. Optionally keep PDF protection enabled.
+4. Create the PDF. It is written next to the input file (Python) or saved through the browser's download mechanism (HTML).
+
+A status line shows how many sessions the file contains, how many match the current selection, and the resulting energy, charging time and cost.
+
+---
+
+## 3. Input formats (both versions)
+
+### 3.1 Column detection (xlsx and csv)
+
+Headers are matched case-insensitively, ignoring spaces, underscores and anything in brackets.
+
+| Purpose | Accepted header names |
+|---|---|
+| Start of session **(required)** | `Startzeit`, `Start` ... |
+| End of session | `Endzeit`, `End` ... |
+| Charging point | `Ladepunkt` |
+| Identifier | `Kennung` |
+| Vehicle | `Fahrzeug` |
+| Energy | `Energie` |
+| Charging duration | `Ladedauer` |
+
+- **xlsx** - dates are recognised through the cell's number format and converted from the Excel serial value; numbers are read as-is. Only the first sheet is used.
+- **csv** - the delimiter (comma, semicolon, tab) is detected from the first line; German decimal commas are accepted.
+- **json** - the evcc session fields are used: `created`, `finished`, `loadpoint`, `identifier`, `vehicle`, `chargedEnergy`, `chargeDuration` (the duration in nanoseconds).
+
+### 3.2 Charging duration - the effective duration
+
+The **effective charging duration** is taken from the export's own duration column (`Ladedauer` / `chargeDuration`). Only if that column is empty does the program fall back to `end - start`.
+
+The end time shown in the report is therefore **start + effective duration**, not the export's end time. The evcc end time is the moment the vehicle was unplugged and can be much later than the last current actually drawn, so it would not match the duration.
+
+---
+
+## 4. Form fields (both versions)
+
+| Field | Kind | Source / behaviour |
+|---|---|---|
+| **Abrechnungsmonat** | drop-down | Months present in the file, newest first. Determines which sessions are reported. |
+| **Name des Fahrers** | text | Free text, printed in the report. |
+| **Ladepunkt** | drop-down | Distinct values from the column, sorted. |
+| **Kennung** | drop-down | Distinct values from the column, sorted. |
+| **Fahrzeug / Kennzeichen** | drop-down | Distinct values from the column, sorted. Also filters the sessions in the report. |
+| **Preis pro kWh** | text | Accepts `0,39` or `0.39`; a trailing currency symbol is ignored. |
+| **PDF schuetzen** | checkbox | Writes the PDF with restricted permissions ([section 8](#8-pdf-protection-and-integrity-both-versions)). |
+
+The three drop-downs hold only values that actually occur in the loaded file; free entry is not intended. If a column contains no values, the drop-down is disabled and shows "- keine Daten -".
+
+When a file is loaded, the previous selection is restored if those values still exist in the new file; otherwise the first entry of each list is used.
+
+---
+
+## 5. Buttons
+
+### Python
+
+| Button | Function |
+|---|---|
+| **Datei laden** | Pick a new export; rebuilds the drop-downs and the month list, keeps the previous selection where possible. |
+| **PDF erstellen** | Validate the input, build the report, write the PDF. |
+| **PDF pruefen ...** | Ask for a PDF and compare its SHA-256 with the stored checksum. |
+
+The protection checkbox toggles the PDF permissions; the setting is stored with the data file.
+
+### HTML
+
+| Button | Function |
+|---|---|
+| **Datei auswaehlen** | Same as *Datei laden*; the file comes from the browser picker (Android also offers Google Drive). |
+| **PDF erstellen** | As above; the PDF is downloaded by the browser. |
+| **Auswahl speichern** | Store the current selection in local storage at once. |
+| **PDF pruefen ...** | As above. |
+| **Daten sichern (JSON)** | Download the stored settings and checksums as `evcc_ladebericht_daten.json`. |
+| **Daten laden ...** | Read such a JSON file back, merging it into the stored settings. |
+
+---
+
+## 6. Data storage
+
+Both versions store the same information with the same JSON keys:
 
 ```json
 {
-  "fenster": "700x420+320+180",
-  "schutz": true,
   "werte": {
     "monat": "2026-12",
     "fahrer": "Max Mustermann",
     "ladepunkt": "Carport",
-    "kennung": "ABC123",
-    "fahrzeug": "Oldtimer",
+    "kennung": "ABC-123",
+    "fahrzeug": "ID.4",
     "preis": "0,39"
   },
+  "schutz": true,
   "berichte": {
-    "C:\\Users\\...\\Ladebericht-Dezember-2026-20261220-115853.pdf": {
-      "sha256": "…64 hex characters…",
-      "erstellt": "2026-12-20 11:58:53"
+    "Ladebericht-ID.4-Dezember-2026-20261224-101500.pdf": {
+      "sha256": "...64 hex characters...",
+      "erstellt": "2026-12-24 10:15:00"
     }
   }
 }
 ```
 
-- **Fenstergröße** (window geometry) is saved on every save/close and restored at the next start.
-- **werte** holds the last selection; values that no longer exist in a newly imported file are ignored and replaced by the first available value.
-- **schutz** remembers the checkbox state.
-- **berichte** maps absolute PDF paths to their SHA-256 and creation time (see §6).
+| Key | Meaning |
+|---|---|
+| `werte` | The form selection; `monat` is stored as `YYYY-MM`. |
+| `schutz` | Whether PDF protection was enabled. |
+| `berichte` | SHA-256 fingerprint and creation time of every generated PDF. |
 
-The file is plain UTF-8 JSON and can be edited or deleted at any time.
+**Python** - the file `evcc_ladebericht_daten.json` is created and updated in the folder of the loaded export. If it does not exist it is created. In addition the window size of the program window is stored there and restored at the next start.
 
----
+**HTML** - a web page cannot write next to the input file, so the same structure is kept in the browser's local storage under the key `evcc_ladebericht_daten`. Use *Daten sichern* / *Daten laden* to move it to another browser or to keep a backup; the exported file is compatible with the Python data file. There is no window geometry in the HTML version.
 
-## 5. The PDF report
-
-Layout follows a report template:
-
-1. **Header** – "Ladebericht", `<Month Year> – Auswertung der Ladedaten (evcc)`, report date (top right, the day the PDF is generated).
-2. **Fahrer** – driver name, billing month.
-3. **Ladestation Details** – charge point, identifier.
-4. **Fahrzeugdaten** – vehicle / registration.
-5. **Abrechnungsinformationen** – billing period (1st to last day of the month), fixed price €/kWh, report date, number of sessions.
-6. **Ladevorgänge** – table, one row per session, continuing on further pages with repeated header:
-   `No. | Vehicle | Start date & time | End date & time | Duration | Energy (kWh) | EUR/kWh | Costs (€)`
-7. **Zusammenfassung** – four KPI boxes: number of charge sessions, total energy (kWh), total charging time (hh:mm:ss), total costs (€).
-8. **Footnotes** – billing period, duration definition, note about the export end time, price note.
-9. **Footer on every page** – report title and page number.
-
-Calculation rules:
-
-- Sessions are selected by **start month = selected billing month** and **vehicle = selected vehicle**.
-- Energy per row from the export (`Energie` / `chargedEnergy`), costs per row = energy × price, totals are the sums of the rows.
-- Duration per row from the export column as described in §2; total duration is the sum of row durations.
-- Numbers use German formatting (comma decimal separator, dot thousands separator).
-
-Default file name: `Ladebericht-<Vehicle>-<Month>-<YYYYMMDD-HHMMSS>.pdf` in the folder of the data file. After saving you are asked whether to open the PDF (Windows: default viewer).
+Because the HTML storage is tied to one browser profile, and the Python file to one folder, the JSON export is the common way to transfer settings.
 
 ---
 
-## 6. Protection features
+## 7. The PDF report (identical in both versions)
 
-### PDF permissions (optional, on by default)
+**Header** - report date (right), title *Ladebericht*, subtitle `<Month Year> - Auswertung der Ladedaten (evcc)`, horizontal rule.
 
-The PDF is written with a standard security handler (RC4-128, `/V 4 /R 4`) and the permission flags `/P -1340`:
+**Two-column block**
 
-- allowed: viewing, printing, printing in high resolution, accessibility extraction
-- blocked: modifying content, copying text/images, annotations, form filling, page assembly
+| Fahrer | Ladestation Details |
+|---|---|
+| Name | Ladepunkt |
+| Abrechnungsmonat | Kennung |
 
-Only an **owner password** is set (constant `OWNER_PASSWORD = "evcc-ladebericht"` in the source); there is **no user password**, so the file opens, prints and displays without any prompt. To remove the restrictions with a compliant tool you need the owner password.
+**Fahrzeugdaten** - Fahrzeug / Kennzeichen.
 
-Please note: these flags are a convention honoured by compliant viewers (Acrobat Reader etc.). Tools such as `qpdf`, `pdftk` or Ghostscript can remove them easily; this is not tamper-proof cryptography.
+**Abrechnungsinformationen** - Abrechnungszeitraum, Festpreis (EUR/kWh), Berichtsdatum, number of sessions.
 
-### Read-only file attribute
+**Table "Ladevorgaenge"** - LFD. NR., Fahrzeug, Startdatum & Uhrzeit, Enddatum & Uhrzeit, Dauer, Energie (kWh), EUR (kWh), Kosten (EUR). Date and time are printed on two lines. The table continues on a new page when it fills up.
 
-When protection is active the finished file gets the read-only attribute (`FILE_ATTRIBUTE_READONLY` on Windows via `ctypes`, `chmod 444` elsewhere). This guards against accidental overwriting; the attribute can be cleared deliberately at any time.
+**Zusammenfassung** - four KPI boxes at the end:
 
-### Integrity check (SHA-256)
+1. Ladevorgaenge gesamt
+2. Gesamtenergie (kWh)
+3. Gesamtladezeit (hh:mm:ss)
+4. Gesamtkosten (EUR)
 
-For each generated PDF the SHA-256 hash and creation timestamp are stored in the data file. **PDF prüfen …** recomputes the hash of a chosen PDF and reports:
+**Footnotes** - billing period, the definition of the effective charging duration and the reason the export end time is not used for it, and the note that EUR/kWh is the price selected in the form.
 
-- *unchanged* – hash matches the stored one,
-- *modified after creation* – hash differs (warning),
-- *no checksum on record* – the PDF was not created by this program; the current hash is shown.
+**File name** - `Ladebericht-<Fahrzeug>-<Monat-Jahr>-<YYYYMMDD-HHMMSS>.pdf`, with non-alphanumeric characters in the vehicle part replaced by hyphens.
 
-This replaces the signature/QR verification of the original template with a local, certificate-free check.
+**Calculation rules** - total cost = sum of energy x price; total time = sum of the effective durations; total energy = sum of the energy column.
 
----
-
-## 7. Technical notes
-
-- **PDF writer**: custom, ~200 lines; Type 1 base fonts Helvetica / Helvetica-Bold with WinAnsi encoding; real Helvetica glyph widths are used for text placement, so right-aligned columns and label spacing are exact; characters are mapped to WinAnsi bytes (€, –, …, • etc.).
-- **Encryption**: MD5 via `hashlib`, RC4 implemented in pure Python; the PDF is constructed in memory and written in one pass with a correct xref table.
-- **Input parsing**: xlsx via `zipfile` + `xml.etree.ElementTree`; Excel serial dates are converted using the date formats declared in `styles.xml`.
-- **Not included**: no network access, no telemetry, no external programs; everything happens locally.
-- Source layout: helper functions → file readers → PDF writer → encryption → report layout → data persistence → GUI → `main()`.
+**Layout** - A4 (595.28 x 841.89 pt) with a 48 pt margin, set in Helvetica regular and bold with WinAnsi encoding, so the euro sign, en dash, ellipsis and quotes are printed correctly.
 
 ---
 
-## 8. Known limitations
+## 8. PDF protection and integrity (both versions)
 
-- Only the **first worksheet** of an `.xlsx` file is read.
-- Text in the PDF is limited to characters available in **WinAnsi** (Western European). Characters outside this set are replaced; no font embedding.
-- The PDF uses the standard 14 fonts, so it is not PDF/A.
-- The report has **no digital signature and no QR verification** by design (per requirements); integrity relies on the SHA-256 record.
-- Encryption flags are respected by compliant viewers only (see §6).
-- `tkinter` is not available on Android; for a phone the script would need a different GUI toolkit (Kivy/BeeWare) or Termux with Termux:X11, where it runs nearly unchanged apart from `os.startfile`.
-- Dates are treated as naive local time; time zones in ISO timestamps are parsed but not converted.
-- The driver name is not part of the evcc export and must be entered manually.
+### 8.1 Permission flags
+
+With PDF protection enabled, the PDF is written with an `/Encrypt` object (`/Filter /Standard`, `/V 4`, `/R 4`, 128-bit RC4) and the permission value `/P -1340`. That allows viewing, printing and high-resolution printing; it blocks modifying, copying text and images, annotations, form filling and page assembly.
+
+- Only an **owner password** is set (`evcc-ladebericht`, constant `OWNER_PASSWORD`), no user password - the file opens without any prompt.
+- These permissions are a **viewer convention**, not cryptography against editing. Programs such as qpdf, pdftk or Ghostscript can strip them. Only a user password would really protect the content, at the cost of a prompt on opening.
+
+The RC4 key derivation, MD5 and RC4 are implemented from scratch in each program (Python: `hashlib` plus RC4; JavaScript: own MD5, RC4 and key derivation).
+
+### 8.2 Integrity check
+
+For every generated PDF the SHA-256 is computed and stored with the file name in `berichte`. *PDF pruefen ...* recomputes the hash of a chosen PDF and compares it. This detects later modification even if someone stripped the permission flags. For PDFs not created by the programs, only the hash is shown.
+
+In the HTML version `crypto.subtle` exists only in secure contexts. When the page is opened via `file://` or a `content://` share, some browsers do not offer it; the program then reports "Pruefsumme nicht verfuegbar" and skips the checksum. Report generation itself is unaffected (it only needs `crypto.getRandomValues`).
+
+### 8.3 Read-only attribute
+
+**Python only** - after writing, the PDF is set to read-only (`FILE_ATTRIBUTE_READONLY` via `ctypes` on Windows, `chmod 444` on Linux/macOS). It protects against accidental overwriting, not against intent: the flag can be cleared in a file manager. A browser cannot set a file attribute, so the HTML version has no equivalent.
 
 ---
 
-## 9. Version history
+## 9. Notes for Android
 
-| Version | Date | Changes |
-|---------|------|---------|
-| 1.0 | 2026-12-20 | Initial version: xlsx/csv/json import, form with drop-downs, data file with window geometry, A4 PDF report with KPIs. |
-| 1.0a | 2026-12-20 | WinAnsi mapping (€, –), exact Helvetica widths, spacing after labels. |
-| 1.0b | 2026-12-20 | Duration taken from the `Ladedauer` column; displayed end = start + effective duration. |
-| 1.1 | 2026-12-20 | PDF permissions `/P -1340` (RC4-128, owner password), read-only attribute, SHA-256 record and "PDF prüfen" check, protection checkbox. |
+- Use **Chrome** and open the file by its `file:///storage/emulated/0/...` address ([section 1.2](#12-html-version-evcc-ladeberichthtml)).
+- The Android picker offers local storage and cloud providers such as Google Drive. A file kept only in Drive is downloaded when selected; if the picker greys it out, make it available offline in the Drive app first.
+- The generated PDF lands in the `Download` folder, announced by a notification. If nothing appears, check Chrome's download permission.
+- Local storage belongs to the Chrome profile on that device; settings do not travel automatically - use *Daten sichern* / *Daten laden*.
+- To run the page in Firefox on Android (which cannot open `file://` pages), serve the folder with a local server, e.g. Termux:
+
+  ```bash
+  pkg install python
+  cd /storage/emulated/0/Documents
+  python -m http.server 8000
+  ```
+
+  Then open `http://localhost:8000/evcc-ladebericht.html`. `http://localhost` is a secure context, so SHA-256 checking works there as well.
+- The Python/tkinter version is **not** available on Android: tkinter does not exist there and the tkinter program cannot be packaged into an APK without rewriting the user interface. For mobile use, use the HTML version.
+
+---
+
+## 10. Differences at a glance
+
+| Topic | Python (`evcc-ladebericht-11.py`) | HTML (`evcc-ladebericht.html`) |
+|---|---|---|
+| User interface | tkinter window | web form in the browser |
+| Platform | Windows, macOS, Linux | any browser, also Android |
+| Installation | Python 3.9+ and tkinter | a browser |
+| xlsx reading | `zipfile` plus own XML reader | own ZIP reader plus `DecompressionStream` |
+| PDF writing | own writer, Helvetica/WinAnsi | same design, own writer in JavaScript |
+| Settings storage | `evcc_ladebericht_daten.json` next to the export | `localStorage` plus export/import of the same JSON |
+| Window geometry | saved and restored | not applicable |
+| Read-only attribute | set on the PDF | not possible |
+| Console window | yes, on Windows ([section 1.1](#11-python-version-evcc-ladebericht-11py)) | not applicable |
+| PDF protection | RC4-128, `/P -1340` | identical |
+| SHA-256 check | always | where WebCrypto is available |
+| PDF destination | next to the export, opened with the system viewer | browser download folder |
+
+---
+
+## 11. Known limitations (both versions)
+
+- Only the first header row is used; header names must match [section 3.1](#31-column-detection-xlsx-and-csv).
+- Only the first sheet of an xlsx workbook is read.
+- Very large exports are held in memory; a few thousand sessions are unproblematic.
+- The PDF permission flags are advisory ([section 8.1](#81-permission-flags)).
+- No digital signature and no QR verification - deliberately.
+- The duration logic depends on the export containing a `Ladedauer` / `chargeDuration` column; without it, `end - start` is used, which includes any standing time after charging finished.
+
+---
+
+## 12. Troubleshooting
+
+| Symptom | Cause / remedy |
+|---|---|
+| Python: a console window opens | Use `.pyw`, `pythonw` or a launcher ([section 1.1](#11-python-version-evcc-ladebericht-11py)). |
+| Python: nothing happens after double-click, no error shown (`.pyw`) | No window, because an error occurred before the dialog. Run from a console once to see the traceback. |
+| HTML: page stays blank after opening | On Android, Firefox cannot open `file://`; use Chrome or a local server ([section 1.2](#12-html-version-evcc-ladeberichthtml), [section 9](#9-notes-for-android)). |
+| "Die Datei konnte nicht gelesen werden: ..." | The file is not one of the supported formats, or the required `Startzeit` column is missing. |
+| "Spalte 'Startzeit' nicht gefunden." | Wrong sheet, or a header naming that differs from [section 3.1](#31-column-detection-xlsx-and-csv). |
+| HTML: "Dieser Browser unterstuetzt kein Entpacken." | Use an up-to-date Chrome, Edge or Firefox for xlsx; CSV/JSON work anyway. |
+| "Bitte einen gueltigen Preis pro kWh eingeben" | Price field empty or not numeric. |
+| "Fuer die gewaehlte Auswahl ... keine Ladevorgaenge" | Month and vehicle combination has no sessions in the file. |
+| HTML: "Pruefsumme nicht verfuegbar" | Not a secure context (`file://`); checksum only, everything else works. |
+| HTML: PDF does not appear | Check the browser's download permission and the notification area. |
+| Data file not found / not updated | Python: it lives in the folder of the loaded export. HTML: the settings are in local storage; use *Daten sichern/laden*. |
+
+---
+
+## 13. Version history
+
+### Python
+
+| Version | Changes |
+|---|---|
+| **1.0** | First complete version: reading xlsx/csv/json, tkinter form, A4 PDF, data file with selection and window geometry. |
+| **1.1** | PDF protection (RC4-128, `/P -1340`, owner password `evcc-ladebericht`), read-only file attribute, SHA-256 record and *PDF pruefen*. |
+
+### HTML
+
+| Version | Changes |
+|---|---|
+| **1.0** | Port of the Python version 1.1: same report layout and duration logic, PDF protection with `/P -1340`, SHA-256 record and check, month and drop-downs filled from the loaded file, settings in local storage with JSON export/import. |
