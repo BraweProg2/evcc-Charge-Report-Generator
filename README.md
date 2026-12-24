@@ -20,7 +20,7 @@ The tool is a **single Python file** and uses **only the Python standard library
 | Python | 3.9 or newer, with `tkinter` included (default in the python.org Windows installer) |
 | Operating system | Windows 11 (tested target); also runs on Linux and macOS with minor restrictions, see §8 |
 | Third-party packages | none |
-| Start | `python evcc-ladebericht.py-11` or double-click the file |
+| Start | `python evcc-ladebericht-11.py` or double-click the file |
 
 On start a file dialog appears asking for the evcc export file. All three formats are accepted; the format is detected from the file extension.
 
