@@ -5,6 +5,7 @@ Two implementations of the same tool:
 | File | Runs on |
 |---|---|
 | `evcc-ladebericht-11.py` | Python 3 / tkinter, desktop (Windows, macOS, Linux) |
+| `evcc-ladebericht-11.exe` | Runs on Windows, basing on the Python program |
 | `evcc-ladebericht.html` | Single file web application, any browser including Android |
 
 Both read an evcc charging-session export (xlsx, csv or json) and produce the same A4 PDF statement.
@@ -14,6 +15,7 @@ Each program is self-contained: the Python version needs only the standard libra
 **Filenames used throughout this document**
 
 - `evcc-ladebericht-11.py` - the Python program
+- `evcc-ladebericht-11.exe` - evcc-ladebericht-11.pyw converted with PyInstaller
 - `evcc-ladebericht.html` - the HTML program
 - `evcc_ladebericht_daten.json` - the data file (see [Data storage](#6-data-storage))
 
